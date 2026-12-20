@@ -67,9 +67,9 @@ export default function GuestTable({ guests, onCopyLink, onUpdate, onDelete }) {
 
   async function handleSave(guest, changes) {
     setSavingId(guest.id);
-    await onUpdate(guest, changes);
+    const saved = await onUpdate(guest, changes);
     setSavingId(null);
-    setEditingId(null);
+    if (saved) setEditingId(null);
   }
 
   async function handleDelete(guest) {

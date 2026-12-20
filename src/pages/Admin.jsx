@@ -76,30 +76,41 @@ export default function Admin() {
     });
   }
 
-  // Si le nom et/ou le téléphone changent, on révoque l'ancien lien en générant
-  // un nouveau slug + un nouveau code — l'ancien lien cesse immédiatement de fonctionner
-  // puisqu'il ne correspond plus à aucune ligne en base.
+  // Une modification du nom ou du téléphone crée une nouvelle invitation logique.
+  // Les réponses et le check-in de l'ancienne identité sont réinitialisés pour ce seul invité.
+  // Les changements de places/table seuls ne touchent jamais aux réponses existantes.
   async function handleUpdateGuest(guest, changes) {
-    const nameChanged = changes.full_name !== guest.full_name;
-    const phoneChanged = (changes.phone || '') !== (guest.phone || '');
+    const nextName = (changes.full_name ?? guest.full_name).trim();
+    const nextPhone = changes.phone ?? null;
+    const nameChanged = nextName !== guest.full_name;
+    const phoneChanged = (nextPhone || '') !== (guest.phone || '');
     const shouldRegenerate = nameChanged || phoneChanged;
 
-    const payload = { ...changes };
+    const payload = { ...changes, full_name: nextName, phone: nextPhone };
     if (shouldRegenerate) {
       const otherSlugs = new Set([...existingSlugs].filter((s) => s !== guest.slug));
-      payload.slug = makeUniqueSlug(changes.full_name, otherSlugs);
+      payload.slug = makeUniqueSlug(nextName, otherSlugs);
       payload.confirmation_code = generateConfirmationCode();
+      payload.rsvp_status = 'pending';
+      payload.rsvp_party_size = null;
+      payload.rsvp_message = null;
+      payload.checked_in = false;
+      payload.checked_in_at = null;
+      payload.traditional_attending = null;
+      payload.traditional_party_size = null;
+      payload.traditional_responded_at = null;
     }
 
     const { data, error } = await supabase.from('guests').update(payload).eq('id', guest.id).select().single();
     if (error) {
       setToast("Erreur lors de la mise à jour.");
       setTimeout(() => setToast(null), 2500);
-      return;
+      return false;
     }
     setGuests((prev) => prev.map((g) => (g.id === guest.id ? data : g)));
-    setToast(shouldRegenerate ? 'Mis à jour — nouveau lien généré, ancien lien révoqué.' : 'Mis à jour.');
+    setToast(shouldRegenerate ? 'Identité modifiée : nouveau lien et code, réponses réinitialisées.' : 'Mis à jour.');
     setTimeout(() => setToast(null), 3000);
+    return true;
   }
 
   async function handleDeleteGuest(guest) {
